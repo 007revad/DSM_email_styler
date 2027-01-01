@@ -1,20 +1,20 @@
 {
   "main.js": {
-    "SYNO.SDS._ThirdParty.App.CPUTemp": {
+    "SYNO.SDS._ThirdParty.App.EmailStyler": {
       "type": "app",
-      "title": "CPU Temperature",
-      "desc": "Get and log Synology NAS CPU temperature",
+      "title": "DSM Email Styler",
+      "desc": "Style the DSM notification mails",
       "icon": "images/icon_{0}.png",
-      "appWindow": "SYNO.SDS.CPUTemp.MainWindow",
+      "appWindow": "SYNO.SDS.EmailStyler.MainWindow",
       "allowMultiInstance": false,
       "allowStandalone": true,
       "allUsers": true,
       "grantPrivilege": "all",
       "advanceGrantPrivilege": true
     },
-    "SYNO.SDS.CPUTemp.MainWindow": {
+    "SYNO.SDS.EmailStyler.MainWindow": {
       "type": "lib",
-      "title": "CPU Temperature",
+      "title": "DSM Email Styler",
       "icon": "images/icon_{0}.png"
     }
   }

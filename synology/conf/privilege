@@ -2,7 +2,7 @@
   "defaults": { "run-as": "package" },
   "tool": [
     {
-      "relpath": "bin/helper/synocputemp-helper",
+      "relpath": "bin/helper/emailstyler-helper",
       "user": "root",
       "group": "package",
       "permission": "6550"

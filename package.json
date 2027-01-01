@@ -2,7 +2,7 @@
   "package": "EmailStyler",
   "name": "EmailStyler",
   "version": "1.0.0",
-  "description": "Makes DSM send nice html emails instead of it's default plain text emails",
+  "description": "Makes DSM send nice HTML emails instead of its default plain text emails",
   "target": "./src",
   "install_type": "package",
   "install_dep_packages": "",

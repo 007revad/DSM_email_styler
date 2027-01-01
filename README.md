@@ -9,9 +9,11 @@
 
 ### Description
 
-description goes here
+Makes DSM send nice HTML notification emails instead of plain text ones.
 
-Available for DSM 7 and DSM 6.
+Built around [dsm-mail-styler](https://github.com/magicdude4eva/dsm-mail-styler) by Gerd Naschenweng (MIT licence).
+
+Package available for DSM 7 and DSM 6.
 
 ### How to install the package
 

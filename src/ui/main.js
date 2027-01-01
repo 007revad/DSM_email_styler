@@ -1,11 +1,11 @@
-Ext.namespace("SYNO.SDS.CPUTemp");
+Ext.namespace("SYNO.SDS.EmailStyler");
 
 // -----------------------------------------------------------------
 // App entry point
 // -----------------------------------------------------------------
-Ext.define("SYNO.SDS._ThirdParty.App.CPUTemp", {
+Ext.define("SYNO.SDS._ThirdParty.App.EmailStyler", {
     extend: "SYNO.SDS.AppInstance",
-    appWindowName: "SYNO.SDS.CPUTemp.MainWindow",
+    appWindowName: "SYNO.SDS.EmailStyler.MainWindow",
     constructor: function() {
         this.callParent(arguments);
     }
@@ -14,47 +14,52 @@ Ext.define("SYNO.SDS._ThirdParty.App.CPUTemp", {
 // -----------------------------------------------------------------
 // Shared API helper
 // -----------------------------------------------------------------
-SYNO.SDS.CPUTemp.API_PATH = "/webman/3rdparty/CPUTemp/api.cgi";
+SYNO.SDS.EmailStyler.API_PATH = "/webman/3rdparty/EmailStyler/api.cgi";
 
-SYNO.SDS.CPUTemp.apiCall = function(action, params, callback) {
+SYNO.SDS.EmailStyler.apiCall = function(action, params, callback) {
+    var headers = { "X-Email-Styler": "1" };
+    // authenticate.cgi needs the token when DSM's CSRF protection is on.
+    if (SYNO.SDS.Session && SYNO.SDS.Session.SynoToken) {
+        headers["X-SYNO-TOKEN"] = SYNO.SDS.Session.SynoToken;
+    }
     Ext.Ajax.request({
-        url: SYNO.SDS.CPUTemp.API_PATH,
-        method: "GET",
-        params: Ext.apply({ action: action, _ts: new Date().getTime() }, params || {}),
+        url: SYNO.SDS.EmailStyler.API_PATH,
+        method: "POST",
+        headers: headers,
+        timeout: 120000,
+        params: Ext.apply({ action: action }, params || {}),
         success: function(response) {
             var resp;
             try {
                 resp = Ext.decode(response.responseText);
             } catch (e) {
-                resp = { success: false, message: "Bad response from api.cgi" };
+                resp = { success: false, output: "Bad response from api.cgi" };
             }
             callback(resp);
         },
         failure: function() {
-            callback({ success: false, message: "Request to api.cgi failed" });
+            callback({ success: false, output: "Request to api.cgi failed" });
         }
     });
 };
 
 // -----------------------------------------------------------------
-// Main window - runs the script, shows the log, and hosts the
-// Settings dialog as an in-window modal (not a second AppWindow -
-// see NOTES.md for why).
+// Main window
 // -----------------------------------------------------------------
-Ext.define("SYNO.SDS.CPUTemp.MainWindow", {
+Ext.define("SYNO.SDS.EmailStyler.MainWindow", {
     extend: "SYNO.SDS.AppWindow",
 
     constructor: function(a) {
         this.appInstance = a.appInstance;
-        SYNO.SDS.CPUTemp.MainWindow.superclass.constructor.call(this, Ext.apply({
+        SYNO.SDS.EmailStyler.MainWindow.superclass.constructor.call(this, Ext.apply({
             layout: "fit",
             resizable: true,
-            cls: "syno-app-win cputemp-win",
+            cls: "syno-app-win emailstyler-win",
             maximizable: true,
             minimizable: true,
             showHelp: false,
-            width: 640,
-            height: 480,
+            width: 720,
+            height: 520,
             minWidth: 640,
             minHeight: 480,
             html: this.buildHtml(),
@@ -70,66 +75,47 @@ Ext.define("SYNO.SDS.CPUTemp.MainWindow", {
     buildHtml: function() {
         return [
             '<style>',
-            '  .cputemp-log { -webkit-user-select: text; -moz-user-select: text; -ms-user-select: text; user-select: text; }',
-            '  .cputemp-body { display:flex; flex-direction:column; height:100%; padding:8px; box-sizing:border-box; position:relative; }',
-            '  .cputemp-toolbar { flex:0 0 auto; padding-bottom:8px; display:flex; align-items:center; gap:8px; }',
-            '  .cputemp-toolbar button { padding:5px 18px; cursor:pointer; border-radius:4px; font-size:13px; font-weight:bold; border:1px solid #ccc; background-color:#fff; color:#555; }',
-            '  .cputemp-toolbar button:hover { border:1px solid #aaa; background-color:#f0f0f0; }',
-            '  .cputemp-status { font-size:13px; color:#888; }',
-            '  .cputemp-log { flex:1 1 auto; margin:0; overflow:auto; background:#161eb5; color:#ddd; padding:8px; font-family:Verdana,Arial,sans-serif; font-size:12px; white-space:pre-wrap; border-radius:4px; }',
-            '  .cputemp-modal-backdrop { display:none; position:absolute; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.45); z-index:1000; align-items:center; justify-content:center; }',
-            '  .cputemp-modal-backdrop.open { display:flex; }',
-            '  .cputemp-modal { position:relative; background:#fff; color:#222; width:340px; padding:20px; border-radius:6px; box-shadow:0 4px 24px rgba(0,0,0,0.35); }',
-            '  .cputemp-modal-close { position:absolute; top:8px; right:10px; border:none; background:none; font-size:16px; cursor:pointer; color:#666; line-height:1; padding:4px; }',
-            '  .cputemp-modal-close:hover { color:#000; }',
-            '  .cputemp-row { margin-bottom:14px; }',
-            '  .cputemp-row label { display:inline-block; margin-bottom:4px; }',
-            '  .cputemp-settings-buttons { text-align:right; margin-top:6px; }',
-            '  .cputemp-settings-buttons button { padding:5px 18px; margin-left:8px; cursor:pointer; border-radius:4px; font-size:13px; font-weight:bold; }',
-            '  .cputemp-cancel { border:1px solid #ccc; background-color:#fff; color:#555; }',
-            '  .cputemp-cancel:hover { border:1px solid #aaa; background-color:#f0f0f0; }',
-            '  .cputemp-save { border:1px solid #1B8AED; background-color:#1B8AED; color:#fff; }',
-            '  .cputemp-save:hover { border:1px solid #057FEB; background-color:#057FEB; }',
-            '  .cputemp-settings-status { font-size:12px; color:#888; min-height:16px; }',
+            '  .es-body { display:flex; flex-direction:column; height:100%; padding:8px; box-sizing:border-box; position:relative; }',
+            '  .es-toolbar { flex:0 0 auto; padding-bottom:8px; display:flex; align-items:center; gap:8px; }',
+            '  .es-body button { padding:5px 18px; cursor:pointer; border-radius:4px; font-size:13px; font-weight:bold; border:1px solid #ccc; background-color:#fff; color:#555; }',
+            '  .es-body button:hover { border:1px solid #aaa; background-color:#f0f0f0; }',
+            '  .es-body button:disabled { cursor:default; opacity:0.5; }',
+            '  .es-body button.es-primary { border:1px solid #1B8AED; background-color:#1B8AED; color:#fff; }',
+            '  .es-status { font-size:13px; color:#888; }',
+            '  .es-list { flex:1 1 auto; overflow:auto; border:1px solid #ddd; border-radius:4px; background:#fff; color:#222; }',
+            '  .es-list table { width:100%; border-collapse:collapse; }',
+            '  .es-list td, .es-list th { text-align:left; padding:6px 8px; border-bottom:1px solid #eee; vertical-align:top; font-size:12px; }',
+            '  .es-output { flex:0 0 110px; margin:8px 0 0; overflow:auto; background:#f6f8fa; color:#333; padding:8px; font-size:12px; white-space:pre-wrap; border-radius:4px; -webkit-user-select:text; -moz-user-select:text; user-select:text; }',
+            '  .es-overlay { display:none; position:absolute; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.45); z-index:1000; align-items:center; justify-content:center; }',
+            '  .es-overlay.open { display:flex; }',
+            '  .es-preview { background:#fff; width:96%; height:94%; display:flex; flex-direction:column; padding:8px; border-radius:6px; box-sizing:border-box; }',
+            '  .es-preview iframe { flex:1 1 auto; border:1px solid #ddd; margin-bottom:8px; }',
+            '  .es-modal { background:#fff; color:#222; width:360px; padding:20px; border-radius:6px; box-shadow:0 4px 24px rgba(0,0,0,0.35); }',
+            '  .es-buttons { text-align:right; margin-top:10px; }',
+            '  .es-buttons button { margin-left:8px; }',
             '</style>',
-            '<div class="cputemp-body">',
-            '  <div class="cputemp-toolbar">',
-            '    <button type="button" class="cputemp-refresh">Refresh</button>',
-            '    <button type="button" class="cputemp-clear">Clear</button>',
-            '    <button type="button" class="cputemp-settings">Settings</button>',
-            '    <span class="cputemp-status"></span>',
+            '<div class="es-body">',
+            '  <div class="es-toolbar">',
+            '    <button type="button" class="es-refresh">Refresh</button>',
+            '    <button type="button" class="es-show">Preview</button>',
+            '    <button type="button" class="es-apply es-primary">Apply</button>',
+            '    <button type="button" class="es-undo">Undo</button>',
+            '    <span class="es-status"></span>',
             '  </div>',
-            '  <pre class="cputemp-log">Loading&hellip;</pre>',
-            '  <div class="cputemp-modal-backdrop">',
-            '    <div class="cputemp-modal">',
-            '      <button type="button" class="cputemp-modal-close" aria-label="Close">\u00d7</button>',
-            '      <div class="cputemp-row">',
-            '        <label><input type="checkbox" class="cputemp-log-enabled"> Enable logging</label>',
-            '      </div>',
-            '      <div class="cputemp-row">',
-            '        <label>Days to keep in log:</label>',
-            '        <input type="number" min="1" max="365" class="cputemp-log-days" style="width:60px">',
-            '      </div>',
-            '      <div class="cputemp-row">',
-            '        <label>Log frequency:</label>',
-            '        <select class="cputemp-frequency">',
-            '          <option value="1">Every hour</option>',
-            '          <option value="2">Every 2 hours</option>',
-            '          <option value="3">Every 3 hours</option>',
-            '          <option value="4">Every 4 hours</option>',
-            '          <option value="5">Every 5 hours</option>',
-            '          <option value="6">Every 6 hours</option>',
-            '          <option value="7">Every 7 hours</option>',
-            '          <option value="8">Every 8 hours</option>',
-            '          <option value="9">Every 9 hours</option>',
-            '          <option value="10">Every 10 hours</option>',
-            '          <option value="11">Every 11 hours</option>',
-            '        </select>',
-            '      </div>',
-            '      <div class="cputemp-row cputemp-settings-status"></div>',
-            '      <div class="cputemp-row cputemp-settings-buttons">',
-            '        <button type="button" class="cputemp-cancel">Cancel</button>',
-            '        <button type="button" class="cputemp-save">Save</button>',
+            '  <div class="es-list"></div>',
+            '  <pre class="es-output"></pre>',
+            '  <div class="es-overlay es-preview-box">',
+            '    <div class="es-preview">',
+            '      <iframe sandbox="" title="Preview"></iframe>',
+            '      <div class="es-buttons"><button type="button" class="es-close">Close</button></div>',
+            '    </div>',
+            '  </div>',
+            '  <div class="es-overlay es-confirm-box">',
+            '    <div class="es-modal">',
+            '      <div class="es-question"></div>',
+            '      <div class="es-buttons">',
+            '        <button type="button" class="es-no">Cancel</button>',
+            '        <button type="button" class="es-yes es-primary">OK</button>',
             '      </div>',
             '    </div>',
             '  </div>',
@@ -139,127 +125,140 @@ Ext.define("SYNO.SDS.CPUTemp.MainWindow", {
 
     onAfterRender: function() {
         var el = this.body.dom;
-        this.logEl = el.querySelector(".cputemp-log");
-        this.statusEl = el.querySelector(".cputemp-status");
-        this.backdropEl = el.querySelector(".cputemp-modal-backdrop");
-        this.enabledEl = el.querySelector(".cputemp-log-enabled");
-        this.daysEl = el.querySelector(".cputemp-log-days");
-        this.freqEl = el.querySelector(".cputemp-frequency");
-        this.settingsStatusEl = el.querySelector(".cputemp-settings-status");
+        var q = function(selector) { return el.querySelector(selector); };
+        this.listEl = q(".es-list");
+        this.outputEl = q(".es-output");
+        this.statusEl = q(".es-status");
+        this.previewEl = q(".es-preview-box");
+        this.frameEl = q(".es-preview iframe");
+        this.confirmEl = q(".es-confirm-box");
+        this.questionEl = q(".es-question");
+        this.buttons = [q(".es-refresh"), q(".es-show"), q(".es-apply"), q(".es-undo")];
 
-        Ext.fly(el.querySelector(".cputemp-refresh")).on("click", this.runAndLoad, this);
-        Ext.each(el.querySelectorAll(".cputemp-clear"), function(btn) {
-            Ext.fly(btn).on("click", this.clearLog, this);
+        Ext.fly(q(".es-refresh")).on("click", this.loadList, this);
+        Ext.fly(q(".es-show")).on("click", this.preview, this);
+        Ext.fly(q(".es-apply")).on("click", this.apply, this);
+        Ext.fly(q(".es-undo")).on("click", this.undo, this);
+        Ext.fly(q(".es-close")).on("click", function() { Ext.fly(this.previewEl).removeClass("open"); }, this);
+        Ext.fly(q(".es-no")).on("click", function() { Ext.fly(this.confirmEl).removeClass("open"); }, this);
+        Ext.fly(q(".es-yes")).on("click", function() {
+            Ext.fly(this.confirmEl).removeClass("open");
+            this.confirmed();
         }, this);
-        Ext.fly(el.querySelector(".cputemp-settings")).on("click", this.openSettings, this);
-        Ext.fly(el.querySelector(".cputemp-modal-close")).on("click", this.closeSettings, this);
-        Ext.fly(el.querySelector(".cputemp-cancel")).on("click", this.closeSettings, this);
-        Ext.fly(el.querySelector(".cputemp-save")).on("click", this.onSaveSettings, this);
-        // Click on the dimmed backdrop (but not the modal box itself) also cancels.
-        Ext.fly(this.backdropEl).on("click", function(ev) {
-            if (ev.getTarget() === this.backdropEl) { this.closeSettings(); }
-        }, this);
-
-        // DSM's desktop chrome suppresses the native right-click menu
-        // globally (likely a document-level listener, same instinct as
-        // the user-select:none override above). Stopping propagation
-        // here keeps it from reaching that handler, so Copy etc. shows
-        // up normally over our own content.
         Ext.fly(el).on("contextmenu", function(ev) { ev.stopPropagation(); });
 
-        this.runAndLoad();
+        this.loadList();
     },
 
-    setStatus: function(msg) {
-        if (this.statusEl) { this.statusEl.textContent = msg || ""; }
+    // One request at a time, with the buttons off while it runs.
+    request: function(action, params, message, callback) {
+        var self = this;
+        var setBusy = function(busy) {
+            Ext.each(self.buttons, function(button) { button.disabled = busy; });
+            self.statusEl.textContent = busy ? message : "";
+        };
+        setBusy(true);
+        SYNO.SDS.EmailStyler.apiCall(action, params, function(resp) {
+            if (self.isDestroyed) { return; }
+            setBusy(false);
+            callback.call(self, resp || {});
+        });
     },
 
-    setSettingsStatus: function(msg) {
-        if (this.settingsStatusEl) { this.settingsStatusEl.textContent = msg || ""; }
-    },
-
-    // Runs syno_cpu_temp.sh (writes/updates the log if logging is on),
-    // then fetches the log contents to display.
-    runAndLoad: function() {
-        this.setStatus("Running\u2026");
-        SYNO.SDS.CPUTemp.apiCall("run", {}, (function(resp) {
-            if (!resp || !resp.success) {
-                this.setStatus((resp && resp.message) || "Failed to run script");
+    loadList: function() {
+        this.request("list", {}, "Reading\u2026", function(resp) {
+            this.listEl.textContent = "";
+            if (!resp.success) {
+                this.outputEl.textContent = resp.output || "Could not list the mails";
                 return;
             }
-            this.loadLog();
-        }).createDelegate(this));
+            this.showList(resp.mails || []);
+        });
     },
 
-    loadLog: function() {
-        SYNO.SDS.CPUTemp.apiCall("getlog", {}, (function(resp) {
-            this.setStatus("");
-            if (resp && resp.success) {
-                this.showLog(resp.result);
-            } else {
-                this.showLog((resp && resp.message) || "(no log available)");
+    showList: function(mails) {
+        var table = document.createElement("table");
+        var addRow = function(cells, tag) {
+            var row = table.insertRow(-1);
+            Ext.each(cells, function(content) {
+                var cell = row.insertCell(-1);
+                if (typeof content === "string") {
+                    cell.textContent = content;
+                } else {
+                    cell.appendChild(content);
+                }
+            });
+        };
+        addRow(["", "Mail", "Sent", "Last", "Status"]);
+        Ext.each(mails, function(mail) {
+            var box = document.createElement("input");
+            box.type = "checkbox";
+            box.value = mail.tag;
+            box.disabled = mail.note !== "can be styled";
+            var name = document.createElement("div");
+            name.textContent = mail.subject;
+            var tag = document.createElement("div");
+            tag.textContent = mail.tag;
+            tag.style.color = "#888";
+            var both = document.createElement("div");
+            both.appendChild(name);
+            both.appendChild(tag);
+            addRow([box, both, mail.count === null ? "not logged" : String(mail.count), mail.last, mail.note]);
+        });
+        this.listEl.appendChild(table);
+    },
+
+    selectedTags: function() {
+        var tags = [];
+        Ext.each(this.listEl.querySelectorAll("input:checked"), function(box) {
+            tags.push(box.value);
+        });
+        return tags.join(",");
+    },
+
+    preview: function() {
+        this.request("preview", { tags: this.selectedTags() }, "Building preview\u2026", function(resp) {
+            if (!resp.success) {
+                this.outputEl.textContent = resp.output || "Preview failed";
+                return;
             }
-        }).createDelegate(this));
+            this.frameEl.srcdoc = resp.html;
+            Ext.fly(this.previewEl).addClass("open");
+        });
     },
 
-    showLog: function(text) {
-        if (this.logEl) {
-            this.logEl.textContent = text || "(log is empty)";
-            this.logEl.scrollTop = this.logEl.scrollHeight;
+    ask: function(question, action) {
+        this.questionEl.textContent = question;
+        this.confirmed = action;
+        Ext.fly(this.confirmEl).addClass("open");
+    },
+
+    change: function(action, params, message) {
+        this.request(action, params, message, function(resp) {
+            this.outputEl.textContent = resp.output || (resp.success ? "Done" : "Failed");
+            this.loadList();
+        });
+    },
+
+    apply: function() {
+        var tags = this.selectedTags();
+        if (!tags) {
+            this.outputEl.textContent = "Tick the mails to style first.";
+            return;
         }
+        this.ask("Style the ticked mails? A backup is made first.", function() {
+            this.change("apply", { tags: tags }, "Applying\u2026");
+        });
     },
 
-    clearLog: function() {
-        this.setStatus("Clearing\u2026");
-        SYNO.SDS.CPUTemp.apiCall("clearlog", {}, (function(resp) {
-            if (resp && resp.success) {
-                this.runAndLoad();
-            } else {
-                this.setStatus((resp && resp.message) || "Failed to clear log");
-            }
-        }).createDelegate(this));
-    },
-
-    openSettings: function() {
-        this.setSettingsStatus("");
-        SYNO.SDS.CPUTemp.apiCall("getsettings", {}, (function(resp) {
-            if (resp && resp.success) {
-                this.enabledEl.checked = !!resp.log_enabled;
-                this.daysEl.value = resp.log_days || 7;
-                this.freqEl.value = resp.frequency || "1";
-            } else {
-                this.enabledEl.checked = false;
-                this.daysEl.value = "";
-                this.freqEl.selectedIndex = 0;
-                this.setSettingsStatus((resp && resp.message) || "Could not load settings");
-            }
-            Ext.fly(this.backdropEl).addClass("open");
-        }).createDelegate(this));
-    },
-
-    closeSettings: function() {
-        Ext.fly(this.backdropEl).removeClass("open");
-    },
-
-    onSaveSettings: function() {
-        this.setSettingsStatus("Saving\u2026");
-        SYNO.SDS.CPUTemp.apiCall("setsettings", {
-            log_enabled: this.enabledEl.checked ? "yes" : "no",
-            log_days: this.daysEl.value,
-            frequency: this.freqEl.value
-        }, (function(resp) {
-            if (resp && resp.success) {
-                this.setSettingsStatus("");
-                this.closeSettings();
-                this.loadLog();
-            } else {
-                this.setSettingsStatus((resp && resp.message) || "Failed to save settings");
-            }
-        }).createDelegate(this));
+    undo: function() {
+        this.ask("Undo the last change?", function() {
+            this.change("undo", {}, "Undoing\u2026");
+        });
     },
 
     onClose: function() {
-        SYNO.SDS.CPUTemp.MainWindow.superclass.onClose.apply(this, arguments);
+        SYNO.SDS.EmailStyler.MainWindow.superclass.onClose.apply(this, arguments);
         this.doClose();
         return true;
     }

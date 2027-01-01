@@ -1,6 +1,6 @@
 #!/bin/sh
 #----------------------------------------------------------
-# CPUTemp has no background daemon - it runs on demand when
+# EmailStyler has no background daemon - it runs on demand when
 # the main window is opened. Standard no-daemon template.
 #----------------------------------------------------------
 
