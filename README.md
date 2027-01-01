@@ -7,11 +7,6 @@
 [![](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/007revad)
 <!--- [![committers.top badge](https://user-badge.committers.top/australia/007revad.svg)](https://user-badge.committers.top/australia/007revad) --->
 
-### If this new repo will have a workflow that creates spk packages remember to add the SYNC_REPO token
-**REQUIRED*** Add SYNC_TOKEN to this repo's Actions secrets before publishing a release.<br> 
-Settings --> Secrets and variables --> Actions --> New repository secret<br> 
-See github/Repositores/Sync_my-other-scripts_token. txt
-
 **And add the repo to:** 
 1. https://github.com/007revad/007revad.github.io/blob/main/.github/scripts/update-spkrepo.sh
 2. https://github.com/007revad/Package_Stats/blob/main/packages.json<br> <br>
