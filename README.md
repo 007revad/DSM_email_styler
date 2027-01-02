@@ -13,7 +13,7 @@ Makes DSM send nice HTML notification emails instead of plain text ones.
 
 Built around [dsm-mail-styler](https://github.com/magicdude4eva/dsm-mail-styler) by Gerd Naschenweng (MIT licence).
 
-Package available for DSM 7 and DSM 6.
+Package available for DSM 7 and DSM 6. Use the DSM 7 x86_64 package for DSM Enterprise.
 
 ### How to install the package
 
@@ -34,9 +34,9 @@ There are 2 ways to install the package:
 ### Screenshots
 
 <!--- <p align="center">Description of image 1 goes here</p> --->
-<p align="center"><kbd><img src="/images/IMAGE_NAME.png"></kbd></p>
+<p align="center"><kbd><img src="/images/screenshot_1.png"></kbd></p>
 
 <br>
 
 <!--- <p align="center">Description of image 2 goes here</p> --->
-<p align="center"><kbd><img src="/images/IMAGE_NAME.png"></kbd></p>
+<p align="center"><kbd><img src="/images/screenshot_2.png"></kbd></p>
