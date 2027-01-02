@@ -8,7 +8,7 @@
   "install_dep_packages": "",
   "support_conf_folder": "yes",
   "synology": {
-    "maintainer": "007revad",
+    "maintainer": "007revad,magicdude4eva",
     "maintainer_url": "https://github.com/007revad",
     "distributor": "007revad",
     "distributor_url": "https://github.com/007revad/DSM_email_styler",
