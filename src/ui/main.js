@@ -84,6 +84,9 @@ Ext.define("SYNO.SDS.EmailStyler.MainWindow", {
             '  .es-status { font-size:13px; color:#888; }',
             '  .es-list { flex:1 1 auto; overflow:auto; border:1px solid #ddd; border-radius:4px; background:#fff; color:#222; }',
             '  .es-list table { width:100%; border-collapse:collapse; }',
+            '  .es-list, .es-list * { -webkit-user-select:text !important; -moz-user-select:text !important; user-select:text !important; }',
+            '  .es-logged-only tr.es-unlogged { display:none; }',
+            '  .es-filter { font-size:13px; color:#555; display:flex; align-items:center; gap:4px; cursor:pointer; }',
             '  .es-list td, .es-list th { text-align:left; padding:6px 8px; border-bottom:1px solid #eee; vertical-align:top; font-size:12px; }',
             '  .es-output { flex:0 0 110px; margin:8px 0 0; overflow:auto; background:#f6f8fa; color:#333; padding:8px; font-size:12px; white-space:pre-wrap; border-radius:4px; -webkit-user-select:text; -moz-user-select:text; user-select:text; }',
             '  .es-output:empty { display:none; }',
@@ -101,6 +104,7 @@ Ext.define("SYNO.SDS.EmailStyler.MainWindow", {
             '    <button type="button" class="es-show">Preview</button>',
             '    <button type="button" class="es-apply es-primary">Apply</button>',
             '    <button type="button" class="es-undo">Undo</button>',
+            '    <label class="es-filter"><input type="checkbox" class="es-logged"> Show only logged</label>',
             '    <span class="es-status"></span>',
             '  </div>',
             '  <div class="es-list"></div>',
@@ -141,6 +145,12 @@ Ext.define("SYNO.SDS.EmailStyler.MainWindow", {
         Ext.fly(q(".es-apply")).on("click", this.apply, this);
         Ext.fly(q(".es-undo")).on("click", this.undo, this);
         var self = this;
+        var logged = q(".es-logged");
+        Ext.fly(logged).on("click", function() {
+            Ext.fly(self.listEl)[logged.checked ? "addClass" : "removeClass"]("es-logged-only");
+        });
+        // DSM stops text selection in its windows, so keep the event from reaching it.
+        this.listEl.addEventListener("selectstart", function(ev) { ev.stopPropagation(); });
         var dialog = q(".es-preview");
         var closePreview = function() { Ext.fly(self.previewEl).removeClass("open"); };
         Ext.fly(q(".es-close")).on("click", closePreview);
@@ -189,8 +199,9 @@ Ext.define("SYNO.SDS.EmailStyler.MainWindow", {
 
     showList: function(mails) {
         var table = document.createElement("table");
-        var addRow = function(cells, tag) {
+        var addRow = function(cells, className) {
             var row = table.insertRow(-1);
+            row.className = className || "";
             Ext.each(cells, function(content) {
                 var cell = row.insertCell(-1);
                 if (typeof content === "string") {
@@ -214,14 +225,18 @@ Ext.define("SYNO.SDS.EmailStyler.MainWindow", {
             var both = document.createElement("div");
             both.appendChild(name);
             both.appendChild(tag);
-            addRow([box, both, mail.count === null ? "not logged" : String(mail.count), mail.last, mail.note]);
+            addRow([box, both, mail.count === null ? "not logged" : String(mail.count), mail.last, mail.note],
+                mail.count === null ? "es-unlogged" : "");
         });
         this.listEl.appendChild(table);
     },
 
     selectedTags: function() {
         var tags = [];
+        var loggedOnly = Ext.fly(this.listEl).hasClass("es-logged-only");
         Ext.each(this.listEl.querySelectorAll("input:checked"), function(box) {
+            // A ticked mail that the filter has hidden is left out.
+            if (loggedOnly && box.parentNode.parentNode.className === "es-unlogged") { return; }
             tags.push(box.value);
         });
         return tags.join(",");

@@ -64,6 +64,10 @@ ACLTOOL = "/usr/syno/bin/synoacltool"
 GETKEYVALUE = "/usr/syno/bin/synogetkeyvalue"
 DSM6_TEXTS = "/var/cache/texts"
 DSM6_SETTINGS = "/usr/syno/etc/notification/notification_filter.settings"
+# DSM 6 keeps Log Center's mails and their on/off settings apart from DSM's.
+DSM6_LOGCENTER_TEXTS = "/usr/syno/synoman/webman/modules/LogCenter/texts"
+DSM6_LOGCENTER_SETTINGS = ("/usr/syno/syslog/etc/notify.filter",
+                           "/etc.defaults/synosyslog/notify.filter")
 
 # DSM joins a template into one line and splits it after 998 characters, then
 # every 997. A split inside a word or a tag damages the mail, so runs of spaces
@@ -127,6 +131,9 @@ DSM6_WARNINGS = (
     "aha_shutdown_passive_fail aha_upgrade_fail disk_health_monthly_report "
     "iSCSIDefragVolumeFull perftest_interrupt_by_swtichover smarttest_interrupt_by_swtichover "
     "vdsm_license_expire ").split()
+DSM6_ERRORS += ("SYNOSYSLOG_DB_CORRUPT",)
+DSM6_WARNINGS += ("SYNOSYSLOG_EPS_EXCEED", "SYNOSYSLOG_ShareEncUnmount",
+                  "SYNOSYSLOG_ShareRemove", "SYNOSYSLOG_VOL_FULL")
 DSM6_LEVELS = dict([(t, "ERROR") for t in DSM6_ERRORS] + [(t, "WARN") for t in DSM6_WARNINGS])
 
 # The script output of a task has no length limit, so nothing may follow it:
@@ -447,7 +454,14 @@ def dsm6():
 
 
 def stock(lang):
-    return load_stock(lang, DSM6_TEXTS) if dsm6() else load_stock(lang)
+    if not dsm6():
+        return load_stock(lang)
+    out = load_stock(lang, DSM6_TEXTS)
+    path = os.path.join(DSM6_LOGCENTER_TEXTS, lang, "mails")
+    if os.path.isfile(path):
+        for tag, raw in split_sections(read_text(path))[1]:
+            out.setdefault(tag, parse_stock(raw, ""))
+    return out
 
 
 def dsm6_channels(path):
@@ -463,7 +477,16 @@ def dsm6_channels(path):
 def channels(db=RULES_DB):
     """Map tag -> channel types that are switched on now; None if unknown."""
     if dsm6():
-        return dsm6_channels(DSM6_SETTINGS)
+        found = dsm6_channels(DSM6_SETTINGS)
+        if found is None:
+            return None
+        for path in DSM6_LOGCENTER_SETTINGS:
+            extra = dsm6_channels(path)
+            if extra is not None:
+                for tag, kinds in extra.items():
+                    found.setdefault(tag, kinds)
+                break
+        return found
     if not os.path.isfile(db):
         return None
     con = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
@@ -719,6 +742,9 @@ def frequent(nas, opts):
 
 
 def note(nas, tag):
+    # Without a template, DSM's settings say nothing about whether it is mailed.
+    if tag not in nas.stock:
+        return nas.blocked(tag)
     on = nas.on(tag)
     # A task has its own mail setting, so DSM has no rule for its result.
     if on is not None and "mail" not in on and (on or tag not in UNLOGGED):
@@ -733,10 +759,10 @@ def cmd_list(nas, opts):
     if opts.json:
         sent = {tag: (n, last) for n, last, tag in rows}
         tags = [r[2] for r in rows]
-        # DSM 6 may log nothing usable: then offer every mail that is switched on.
-        if not tags and dsm6():
-            tags = sorted(t for t, kinds in (nas.channels or {}).items()
-                          if "mail" in kinds and t in nas.stock)
+        # DSM 6 may log little or nothing: also offer every mail that is switched on.
+        if dsm6():
+            tags += sorted(t for t, kinds in (nas.channels or {}).items()
+                           if "mail" in kinds and t in nas.stock and t not in tags)
         tags += [t for t in UNLOGGED if t in nas.stock and t not in tags]
         print(json.dumps([{"tag": t, "count": sent.get(t, (None, ""))[0],
                            "last": sent.get(t, (None, ""))[1], "subject": nas.subject(t),
