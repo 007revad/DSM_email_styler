@@ -17,6 +17,8 @@
 PKG_NAME="EmailStyler"
 TARGET_DIR="/var/packages/${PKG_NAME}/target"
 BIN_DIR="${TARGET_DIR}/bin"
+# On DSM 6 python3 comes from the Python3 package, in /usr/local/bin.
+PATH="${PATH}:/usr/local/bin"
 # Root only, and kept when the package is uninstalled.
 BACKUP_DIR="/usr/syno/etc/notification/email_styler_backups"
 

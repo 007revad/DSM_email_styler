@@ -6,7 +6,7 @@
 # Copyright (c) 2026 Gerd Naschenweng. MIT licence: dsm_mail_styler.LICENSE
 # https://github.com/magicdude4eva/dsm-mail-styler
 # Changes for the DSM Email Styler package: list --json, preview -o -, a lock,
-# and level overrides for some mails. Based on upstream 0.1.3 (5a773d5).
+# level overrides for some mails, and DSM 6 support. Based on upstream 0.1.4 (3daca41).
 #
 # Usage, on the NAS as root: dsm_mail_styler.py COMMAND [OPTIONS]
 #   list      show which mails were sent, and how often
@@ -46,7 +46,7 @@ import subprocess
 import tempfile
 from html.parser import HTMLParser
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 BANNER = "DSM Mail Styler v%s\n" % VERSION
 MARK = "data-dsm-mail-styler"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,6 +60,10 @@ SYNOINFO = "/etc/synoinfo.conf"
 WEBAPI = "/usr/syno/bin/synowebapi"
 NOTIFY = "/usr/syno/bin/synonotify"
 ACLTOOL = "/usr/syno/bin/synoacltool"
+# DSM 6 keeps its templates and channel settings elsewhere.
+GETKEYVALUE = "/usr/syno/bin/synogetkeyvalue"
+DSM6_TEXTS = "/var/cache/texts"
+DSM6_SETTINGS = "/usr/syno/etc/notification/notification_filter.settings"
 
 # DSM joins a template into one line and splits it after 998 characters, then
 # every 997. A split inside a word or a tag damages the mail, so runs of spaces
@@ -67,7 +71,7 @@ ACLTOOL = "/usr/syno/bin/synoacltool"
 FIRST_SPLIT, NEXT_SPLIT = 998, 997
 
 # Mails that DSM sends without writing them to sysnotify.log.
-UNLOGGED = ["disk_health_monthly_report"]
+UNLOGGED = ["disk_health_monthly_report", "TaskSchedulerResult"]
 
 LEVELS = {"ERROR": ("#c62828", "Error"), "WARN": ("#b45309", "Warning"),
           "INFO": ("#1f6feb", "Information")}
@@ -77,6 +81,61 @@ LABELS = {"disk_health_monthly_report": ("#1f6feb", "Monthly report"),
           "DSMAutoUpdateNotifyNewVersion": LEVELS["INFO"],
           "DiskStatusUnc": LEVELS["WARN"],
           "UPSDisconnect": LEVELS["WARN"]}
+
+# DSM 6 templates often have no Level. INFO is the default, so only errors and
+# warnings are listed. Taken from the DSM 7 templates where DSM 7 has the mail.
+DSM6_ERRORS = (
+    "BuildinSystemInodeFull CMSClientConnectFailed CpuFanStop DDNSFail "
+    "DSMAutoUpdateNotifyNewVersion DiskStatusCritical DiskStatusFailing "
+    "DriveInterfaceIncompatible DriveSlotDisabled DsmProtectionCheckFailed "
+    "DualControllerEboxFanStop EUnitPowerFail EboxFanStop EboxLinkFail EncModuleInstallFail "
+    "ExpansionFrmInconsistent HotSpareRepairFailed InternalFanStop OverheatShutdownDisk "
+    "OverheatShutdownGPU OverheatShutdownSystem PF_GwChangedPFDisabled "
+    "PerfEvent_Internal_Coredump PerfEvent_Internal_Root_Partition "
+    "PerfEvent_Internal_Tmp_Utilization PerfEvent_Service_CPU PerfEvent_Service_Disk "
+    "PerfEvent_Service_Memory PerfEvent_System_CPU PerfEvent_System_CPU_Avg_1 "
+    "PerfEvent_System_CPU_Avg_15 PerfEvent_System_CPU_Avg_5 PerfEvent_System_GPU "
+    "PerfEvent_System_Memory PerfEvent_Volume PerfEvent_iSCSI_Disk PerfEvent_iSCSI_Network "
+    "Raid5SpareChanged RaidGroupCrashed RaidGroupDegraded RaidGroupVolumeBadSector "
+    "RaidGroupiScsiBadSector RaidSystemVolumeCrashed RaidSystemVolumeDegrade "
+    "RaidSystemVolumeRepairFailed RedundantPowerStopProvide SASExpFWRollbackError "
+    "SASExpFWUpdateFail SASHostFrmNeedUpgrade SFPModuleUnsupported SSDCacheCrashed "
+    "SecureEraseFail SecurityScanDanger ShareSyncError StoragePoolRaid5SpareChanged "
+    "SystemVolumeCrashed TPLUNReachHardLimit UPSDisconnect USBDiskFail VolumeCrashedGeneral "
+    "VpncReconnectFail aha_shutdown_active_fail aha_shutdown_fail aha_shutdown_remote_fail "
+    "aha_switchover_fail aha_takeover aha_upgrade_passive_fail certificate_broken ext4_fs_err "
+    "file_cksum_err iSCSILunScheduleSnapshotFail myds_deletion_logout myds_force_logout "
+    "vdsm_license_missing ").split()
+DSM6_WARNINGS = (
+    "BuildinSystemVolumeFull DSMAutoUpdateCanceled DataVolumeFull DataVolumeFullWarning "
+    "DeviceEjectedImproperly DiskCompatibilityIncompatible DiskCompatibilityNotInSupport "
+    "DiskConfigCheckLifeWarn DiskConfigCheckWarn DiskKernelErrIcrc DiskKernelErrIdnf "
+    "DiskKernelErrRetry DiskKernelErrUnc DiskStatusWarning DiskTemperatureAbnormal EBoxHDEcc "
+    "ESATADiskFull ESATAPartitionFull ForgetPassword HDEcc HotSpareRepairNoProtect "
+    "ImproperShutdown MemoryIllegal MultiCtrRedundantPowerStop OTP_emergency_mail "
+    "OTP_emergency_mail_warning PF_ReApplyError PKGReqUpgrade PKGUpgrade "
+    "PasswordExpireNotification SASExpFWNeedUpdate SDCardFull SDCardPartitionFull "
+    "SSDCacheDegraded SSDCacheMissing SchedulePoweroffFail SecurityAdvisorAbnormalLogin "
+    "SecurityAdvisorAbnormalLoginNoAgent SecurityAdvisorAbnormalLoginNoLink "
+    "SecurityAdvisorAbnormalLoginNoLinkNoAgent SecurityAdvisorAbnormalLoginSimple "
+    "SecurityScanAlarm SecurityScanDSMOutOfDate SecurityScanDSMPackageOutOfDate "
+    "SecurityScanPackageOutOfDate SmartBlockUntrustLock SmartQuickTestSchedulerNote "
+    "StgMgrDetectedDiskNotSupported StgMgrDetectedDiskNotSupportedGeneral SynoReportFail "
+    "TPLUNReachLowHardLimit TPLUNReachSoftLimit UPSOnBattery UPSPowerFail USBDiskFull "
+    "USBPartitionFull UserChangePassword VolumeInodeFull aha_reboot_active_fail "
+    "aha_reboot_passive_fail aha_reboot_remote_fail aha_recover_remote_fail "
+    "aha_shutdown_passive_fail aha_upgrade_fail disk_health_monthly_report "
+    "iSCSIDefragVolumeFull perftest_interrupt_by_swtichover smarttest_interrupt_by_swtichover "
+    "vdsm_license_expire ").split()
+DSM6_LEVELS = dict([(t, "ERROR") for t in DSM6_ERRORS] + [(t, "WARN") for t in DSM6_WARNINGS])
+
+# The script output of a task has no length limit, so nothing may follow it:
+# DSM would split that markup anywhere. The mail ends with the output and these
+# tags stay open; mail programs close them.
+OUTPUT = "%OUTPUT%"
+CLOSERS = "</td></tr></table></td></tr></table>"
+# How DSM starts the output; no split may fall inside.
+OUTPUT_START = len("<pre><BR>")
 
 APPS = {"security": ("Open Security Advisor", "SYNO.SDS.SecurityScan.Instance"),
         "storage": ("Open Storage Manager", "SYNO.SDS.StorageManager.Instance"),
@@ -225,12 +284,27 @@ def button(tag, category, url):
 
 
 def card(tpl, english, opts):
-    level = english.fields.get("Level", "").rsplit("_", 1)[-1]
+    level = english.fields.get("Level", "").rsplit("_", 1)[-1] or DSM6_LEVELS.get(tpl.tag)
     color, label = LABELS.get(tpl.tag) or LEVELS.get(level, LEVELS["INFO"])
     title = tpl.fields.get("Title") or tpl.fields.get("Subject") or tpl.tag
     paras = paragraphs(tpl.body)
     if not paras:
         raise StyleError("the original has no text")
+    output = None
+    if paras[-1].endswith(OUTPUT):
+        lines = paras.pop()[:-len(OUTPUT)].rstrip().split("\n")
+        output = lines.pop() if lines[-1].endswith((":", "\uff1a")) else ""
+        if lines and lines != [""]:
+            paras.append("\n".join(lines))
+    if any(OUTPUT in p for p in paras):
+        raise StyleError("its output is not at the end")
+    footer = (
+        '<tr><td style="background:#f6f8fa;border-top:1px solid #d8dee6;padding:14px 24px;'
+        'font-size:12px;color:#52606d">%s</td></tr></table></td></tr></table>'
+        % html.escape(opts.footer))
+    if output is not None:
+        footer = ('<tr><td style="padding:0 24px 16px;font-size:13px">%s<br>%s'
+                  % (tidy(output), OUTPUT))
     out = (
         '<table %s="1" width="100%%" cellspacing="0" style="background:#eef1f5"><tr>'
         '<td align="center" style="padding:24px 12px"><table width="100%%" cellspacing="0" '
@@ -247,18 +321,18 @@ def card(tpl, english, opts):
         + '<tr><td style="padding:8px 24px 6px;font-size:15px;line-height:1.5">%s</td></tr>'
           % "".join(map(render_paragraph, paras))
         + button(tpl.tag, english.fields.get("Category", ""), opts.url)
-        + '<tr><td style="background:#f6f8fa;border-top:1px solid #d8dee6;padding:14px 24px;'
-          'font-size:12px;color:#52606d">%s</td></tr></table></td></tr></table>'
-          % html.escape(opts.footer))
+        + footer)
     # The split was only measured with ASCII, so keep the template ASCII.
     out = "".join(c if ord(c) < 128 else "&#%d;" % ord(c) for c in out)
     missing = set(VAR.findall("\n".join(paras))) - set(VAR.findall(out))
-    if missing or not balanced(out):
+    if missing or not balanced(out if output is None else out + CLOSERS):
         raise StyleError("its HTML cannot be rebuilt safely")
     return out
 
 
 def value_range(name, hostname):
+    if name == "OUTPUT":
+        return OUTPUT_START, OUTPUT_START
     if name == "HOSTNAME":
         return len(hostname), len(hostname)
     if name in MAX_VALUE:
@@ -362,8 +436,34 @@ def count_mails(lines, since):
     return seen
 
 
+def dsm6():
+    """True on DSM 6 or older."""
+    if not os.access(GETKEYVALUE, os.X_OK):
+        return False
+    run = subprocess.run([GETKEYVALUE, "/etc.defaults/VERSION", "majorversion"],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
+    version = run.stdout.decode("utf-8", "replace").strip()
+    return version.isdigit() and int(version) < 7
+
+
+def stock(lang):
+    return load_stock(lang, DSM6_TEXTS) if dsm6() else load_stock(lang)
+
+
+def dsm6_channels(path):
+    """The same as channels(), from DSM 6's Tag="mail,sms" lines."""
+    try:
+        text = read_text(path)
+    except OSError:
+        return None
+    return {tag: set(kinds.split(",")) - {""}
+            for tag, kinds in re.findall(r'(?m)^(\w+)="([^"\r\n]*)"', text)}
+
+
 def channels(db=RULES_DB):
     """Map tag -> channel types that are switched on now; None if unknown."""
+    if dsm6():
+        return dsm6_channels(DSM6_SETTINGS)
     if not os.path.isfile(db):
         return None
     con = sqlite3.connect("file:%s?mode=ro" % db, uri=True)
@@ -482,7 +582,8 @@ def put(path, data):
 
 def dsm_reads(tag):
     """What DSM itself returns for a tag; None when that cannot be checked."""
-    if not os.access(WEBAPI, os.X_OK):
+    # The API used here has only been seen on DSM 7.
+    if dsm6() or not os.access(WEBAPI, os.X_OK):
         return None
     run = subprocess.run(
         [WEBAPI, "--exec", "api=SYNO.Core.Notification.Advance.CustomizedData",
@@ -568,11 +669,11 @@ class Nas:
 
     def __init__(self, opts):
         self.opts = opts
-        self.stock = load_stock(opts.lang)
+        self.stock = stock(opts.lang)
         if not self.stock:
             raise Stop("No DSM mail templates found for language '%s'. Is this a Synology NAS "
-                       "with DSM 7?" % opts.lang)
-        self.english = self.stock if opts.lang == "enu" else load_stock("enu")
+                       "?" % opts.lang)
+        self.english = self.stock if opts.lang == "enu" else stock("enu")
         self.channels = channels()
         self.text = (read_bytes(opts.file) or b"").decode("utf-8", "surrogateescape")
         self.custom = dict(split_sections(self.text)[1])
@@ -619,7 +720,8 @@ def frequent(nas, opts):
 
 def note(nas, tag):
     on = nas.on(tag)
-    if on is not None and "mail" not in on:
+    # A task has its own mail setting, so DSM has no rule for its result.
+    if on is not None and "mail" not in on and (on or tag not in UNLOGGED):
         return "mail is switched off now"
     if nas.state(tag) == "styled":
         return "styled"
@@ -631,7 +733,11 @@ def cmd_list(nas, opts):
     if opts.json:
         sent = {tag: (n, last) for n, last, tag in rows}
         tags = [r[2] for r in rows]
-        tags += [t for t in UNLOGGED if t in nas.stock and t not in sent]
+        # DSM 6 may log nothing usable: then offer every mail that is switched on.
+        if not tags and dsm6():
+            tags = sorted(t for t, kinds in (nas.channels or {}).items()
+                          if "mail" in kinds and t in nas.stock)
+        tags += [t for t in UNLOGGED if t in nas.stock and t not in tags]
         print(json.dumps([{"tag": t, "count": sent.get(t, (None, ""))[0],
                            "last": sent.get(t, (None, ""))[1], "subject": nas.subject(t),
                            "note": note(nas, t)} for t in tags]))
@@ -777,6 +883,8 @@ def cmd_preview(nas, opts):
         values = sample(nas.stock[tag], opts.hostname)
         fill = lambda s: VAR.sub(lambda m: values.get(m.group(0), m.group(0)), s)
         mail = fill(content)
+        if not balanced(mail):
+            mail += CLOSERS
         for at in reversed(split_points(len(mail))):
             mail = mail[:at] + "\n" + mail[at:]
         # The policy below cannot stop <meta http-equiv="refresh">.
