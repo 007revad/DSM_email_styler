@@ -4,12 +4,22 @@ PKG_NAME=$(basename "$SYNOPKG_PKGDEST")
 TARGET_DIR="/var/packages/$PKG_NAME/target"
 UI_DIR="$TARGET_DIR/ui"
 BIN_DIR="$TARGET_DIR/bin"
-VAR_DIR="/var/packages/${PKG_NAME}/var"
 HELPER="$BIN_DIR/helper/emailstyler-helper"
 
+# Get DSM major version
+dsm=$(/usr/syno/bin/synogetkeyvalue /etc.defaults/VERSION majorversion)
+if [[ $dsm -ge 7 ]]; then
+    VAR_DIR="/var/packages/${PKG_NAME}/var"
+else
+    VAR_DIR="/var/packages/${PKG_NAME}/etc"
+fi
+
+# Log function
 log_message() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$VAR_DIR/install.log" 2>/dev/null || echo "$1"
 }
+
+echo "" >> "$VAR_DIR/install.log"
 
 log_message "Post-installation starting for package: $PKG_NAME"
 
@@ -17,7 +27,14 @@ log_message "Post-installation starting for package: $PKG_NAME"
 rm -f "$UI_DIR/Makefile"
 rm -f "$UI_DIR/ui"  # self-referencing symlink
 rm -f "$UI_DIR/texts/strings"  # strings file template
+log_message "Removed spurious package builder files"
 
+if [[ $dsm -le 6 ]]; then
+    rm -f "$TARGET_DIR/bin/helper/emailstyler-helper"
+    log_message "Removed helper/emailstyler-helper (only needed for DSM 7)"   
+fi
+
+# Set execute permissions
 chmod +x "$UI_DIR/api.cgi" 2>/dev/null
 
 # Lock down the scripts, then their folders. The last command
@@ -27,7 +44,9 @@ chmod 555 "$BIN_DIR" 2>/dev/null
 chmod 555 "$BIN_DIR/helper" 2>/dev/null
 chmod 555 "$TARGET_DIR" 2>/dev/null
 
-if [[ -u "$HELPER" ]]; then
+if [[ $dsm -le 6 ]]; then
+    log_message "DSM $dsm: no helper or self-heal needed"
+elif [[ -u "$HELPER" ]]; then
     result="$("$HELPER" selfheal 2>&1)"
     log_message "selfheal exit=$? output: ${result}"
 else

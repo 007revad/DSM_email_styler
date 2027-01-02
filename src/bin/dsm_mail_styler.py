@@ -6,7 +6,7 @@
 # Copyright (c) 2026 Gerd Naschenweng. MIT licence: dsm_mail_styler.LICENSE
 # https://github.com/magicdude4eva/dsm-mail-styler
 # Changes for the DSM Email Styler package: list --json, preview -o -, a lock,
-# and safety fixes (failed check, module path, preview policy).
+# and level overrides for some mails. Based on upstream 0.1.3 (5a773d5).
 #
 # Usage, on the NAS as root: dsm_mail_styler.py COMMAND [OPTIONS]
 #   list      show which mails were sent, and how often
@@ -41,11 +41,12 @@ import re
 import shutil
 import socket
 import sqlite3
+import stat
 import subprocess
 import tempfile
 from html.parser import HTMLParser
 
-VERSION = "0.1.1"
+VERSION = "0.1.3"
 BANNER = "DSM Mail Styler v%s\n" % VERSION
 MARK = "data-dsm-mail-styler"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,6 +59,7 @@ PKG_TEXTS = "/usr/local/share/notification"
 SYNOINFO = "/etc/synoinfo.conf"
 WEBAPI = "/usr/syno/bin/synowebapi"
 NOTIFY = "/usr/syno/bin/synonotify"
+ACLTOOL = "/usr/syno/bin/synoacltool"
 
 # DSM joins a template into one line and splits it after 998 characters, then
 # every 997. A split inside a word or a tag damages the mail, so runs of spaces
@@ -69,7 +71,12 @@ UNLOGGED = ["disk_health_monthly_report"]
 
 LEVELS = {"ERROR": ("#c62828", "Error"), "WARN": ("#b45309", "Warning"),
           "INFO": ("#1f6feb", "Information")}
-LABELS = {"disk_health_monthly_report": ("#1f6feb", "Monthly report")}
+# Mails whose level differs from the one in DSM's template.
+LABELS = {"disk_health_monthly_report": ("#1f6feb", "Monthly report"),
+          "DSMAutoUpdateNotifyNewImportantVersion": LEVELS["WARN"],
+          "DSMAutoUpdateNotifyNewVersion": LEVELS["INFO"],
+          "DiskStatusUnc": LEVELS["WARN"],
+          "UPSDisconnect": LEVELS["WARN"]}
 
 APPS = {"security": ("Open Security Advisor", "SYNO.SDS.SecurityScan.Instance"),
         "storage": ("Open Storage Manager", "SYNO.SDS.StorageManager.Instance"),
@@ -517,6 +524,43 @@ def change(opts, new_text, action, tags, expect=None):
     print("Undo with: %s undo" % os.path.basename(sys.argv[0]))
 
 
+# ---------------------------------------------------------------- safety
+
+def acl_writers(path):
+    """Who, besides root and administrators, a Synology ACL lets change path."""
+    if not os.access(ACLTOOL, os.X_OK):
+        return []
+    run = subprocess.run([ACLTOOL, "-get", path], stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, timeout=30)
+    out = []
+    for kind, name, perm in re.findall(r"\] (\w+):([^:\n]*):allow:([^:\n]*):",
+                                       run.stdout.decode("utf-8", "replace")):
+        # An entry without a name belongs to a deleted account.
+        if not set(perm) & set("wpdDCo") or kind == "owner" or (kind, name) in (
+                ("user", ""), ("user", "root"), ("group", "administrators")):
+            continue
+        if kind == "user" and is_admin(name):
+            continue
+        out.append("%s:%s" % (kind, name))
+    return out
+
+
+def is_admin(name):
+    run = subprocess.run(["id", "-Gn", name], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30)
+    return "administrators" in run.stdout.decode("utf-8", "replace").split()
+
+
+def unsafe(path):
+    """The first of path and its folders that others than root may change, or None."""
+    while os.path.dirname(path) != "/":
+        st = os.stat(path)
+        if (st.st_mode & stat.S_IWOTH or st.st_uid != 0
+                or (st.st_mode & stat.S_IWGRP and st.st_gid != 0) or acl_writers(path)):
+            return path
+        path = os.path.dirname(path)
+    return None
+
+
 # ---------------------------------------------------------------- commands
 
 class Nas:
@@ -735,9 +779,12 @@ def cmd_preview(nas, opts):
         mail = fill(content)
         for at in reversed(split_points(len(mail))):
             mail = mail[:at] + "\n" + mail[at:]
+        # The policy below cannot stop <meta http-equiv="refresh">.
+        mail = re.sub(r"(?i)<(?=meta\b)", "&lt;", mail)
         done.append("<section><h2>%s</h2><p>%s</p>%s</section>" % (html.escape(fill(subject)), tag, mail))
     page = ('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" '
-            'content="default-src \'none\'; style-src \'unsafe-inline\'">'
+            'content="default-src \'none\'; style-src \'unsafe-inline\'; '
+            'form-action \'none\'">'
             '<meta name="viewport" content="width=device-width">'
             "<title>DSM mail preview</title><style>body{margin:0;font-family:sans-serif}main{display:grid;"
             "grid-template-columns:repeat(auto-fit,minmax(min(100%%,520px),1fr));gap:28px;padding:20px}"
@@ -874,6 +921,10 @@ def main(argv=None):
         settings(opts)
         if opts.file == CUSTOM_FILE and os.geteuid() != 0:
             raise Stop("Run this as root on the NAS (sudo).")
+        found = unsafe(os.path.abspath(__file__)) if opts.file == CUSTOM_FILE else None
+        if found:
+            print("WARNING: other users may be able to change %s, and this script runs as root."
+                  % found, file=sys.stderr)
         held = lock(opts.file) if opts.command in ("apply", "remove", "undo") else None
         try:
             nas = None if opts.command in ("backups", "undo") else Nas(opts)

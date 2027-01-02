@@ -1,6 +1,7 @@
 #!/bin/bash
 #----------------------------------------------------------
-# DSM Email Styler - root-run wrapper, started by emailstyler-helper.
+# DSM Email Styler - root-run wrapper. Started by emailstyler-helper on
+# DSM 7, and by api.cgi on DSM 6.
 #
 # Usage:
 #   email_styler_api.sh list
@@ -23,6 +24,8 @@ BACKUP_DIR="/usr/syno/etc/notification/email_styler_backups"
 # Take them over on every call.
 self_heal() {
     local f
+    # DSM 6 runs the app as root and has no package user to hand files to.
+    [[ $(/usr/syno/bin/synogetkeyvalue /etc.defaults/VERSION majorversion) -ge 7 ]] || return 0
     for f in "$TARGET_DIR" "$BIN_DIR" "$BIN_DIR/helper"; do
         [[ -d "$f" ]] || continue
         if [[ "$(stat -L -c '%U' "$f")" != "root" ]]; then
@@ -61,10 +64,11 @@ fi
 
 case "$ACTION" in
 list)
-    if out=$(styler list --json 2>&1); then
+    # stdout only: warnings go to stderr, which api.cgi adds to api.log.
+    if out=$(styler list --json); then
         echo "{\"success\":true,\"mails\":${out}}"
     else
-        echo "$out" | as_json 1 output
+        styler list --json 2>&1 >/dev/null | as_json 1 output
     fi
     ;;
 preview)

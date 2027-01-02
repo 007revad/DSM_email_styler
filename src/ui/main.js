@@ -86,9 +86,10 @@ Ext.define("SYNO.SDS.EmailStyler.MainWindow", {
             '  .es-list table { width:100%; border-collapse:collapse; }',
             '  .es-list td, .es-list th { text-align:left; padding:6px 8px; border-bottom:1px solid #eee; vertical-align:top; font-size:12px; }',
             '  .es-output { flex:0 0 110px; margin:8px 0 0; overflow:auto; background:#f6f8fa; color:#333; padding:8px; font-size:12px; white-space:pre-wrap; border-radius:4px; -webkit-user-select:text; -moz-user-select:text; user-select:text; }',
+            '  .es-output:empty { display:none; }',
             '  .es-overlay { display:none; position:absolute; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.45); z-index:1000; align-items:center; justify-content:center; }',
             '  .es-overlay.open { display:flex; }',
-            '  .es-preview { background:#fff; width:96%; height:94%; display:flex; flex-direction:column; padding:8px; border-radius:6px; box-sizing:border-box; }',
+            '  .es-preview { background:#fff; width:90%; height:86%; display:flex; flex-direction:column; padding:8px; border-radius:6px; box-sizing:border-box; }',
             '  .es-preview iframe { flex:1 1 auto; border:1px solid #ddd; margin-bottom:8px; }',
             '  .es-modal { background:#fff; color:#222; width:360px; padding:20px; border-radius:6px; box-shadow:0 4px 24px rgba(0,0,0,0.35); }',
             '  .es-buttons { text-align:right; margin-top:10px; }',
@@ -139,7 +140,17 @@ Ext.define("SYNO.SDS.EmailStyler.MainWindow", {
         Ext.fly(q(".es-show")).on("click", this.preview, this);
         Ext.fly(q(".es-apply")).on("click", this.apply, this);
         Ext.fly(q(".es-undo")).on("click", this.undo, this);
-        Ext.fly(q(".es-close")).on("click", function() { Ext.fly(this.previewEl).removeClass("open"); }, this);
+        var self = this;
+        var dialog = q(".es-preview");
+        var closePreview = function() { Ext.fly(self.previewEl).removeClass("open"); };
+        Ext.fly(q(".es-close")).on("click", closePreview);
+        // A click anywhere else in the window, title bar included, closes the preview.
+        // Capture phase, so DSM's own handlers cannot swallow the click first.
+        this.el.dom.addEventListener("mousedown", function(ev) {
+            if (!dialog.contains(ev.target)) {
+                closePreview();
+            }
+        }, true);
         Ext.fly(q(".es-no")).on("click", function() { Ext.fly(this.confirmEl).removeClass("open"); }, this);
         Ext.fly(q(".es-yes")).on("click", function() {
             Ext.fly(this.confirmEl).removeClass("open");
